@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["Edit(/data/**)"]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyWrite": ["./data"]
+    }
+  }
+}

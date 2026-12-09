@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(gh release *)",
+      "Bash(npm publish *)",
+      "Bash(kubectl apply *)",
+      "Bash(terraform apply *)",
+      "mcp__github__merge_pull_request"
+    ]
+  }
+}
