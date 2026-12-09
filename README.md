@@ -4,7 +4,7 @@ A starting point for working safely with Claude Code: best practices, a baseline
 
 The goal is to let you use **auto mode** safely. In auto mode, a classifier approves Claude's actions instead of you. These settings set hard limits that hold even when the classifier gets one wrong. In Manual mode they remain a safety net: a prompt shows the command you approve, not every file the script it runs will open.
 
-> Tested with Claude Code **vX.Y.Z** on **YYYY-MM-DD**, on Linux, macOS and WSL. Some settings need recent versions (for example, `blockWritesOutsideWorkingDirectories` needs v2.1.314+).
+> Tested with Claude Code **v2.1.337** on **2026-12-09**, on WSL. Some settings need recent versions (for example, `blockWritesOutsideWorkingDirectories` needs v2.1.314+).
 
 ## Contents
 
