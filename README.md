@@ -16,16 +16,12 @@ The settings also help in Manual mode. When you approve a command, you see the c
 
 ## Contents
 
-| File | Where it goes | Use it for |
-| --- | --- | --- |
-| [`settings/user-baseline.json`](settings/user-baseline.json) | `~/.claude/settings.json` | Every developer, every project |
-| [`settings/project-real-secrets.json`](settings/project-real-secrets.json) | `<project>/.claude/settings.json` | Projects that hold real or critical secrets |
-| [`settings/project-read-only-data.json`](settings/project-read-only-data.json) | `<project>/.claude/settings.json` | Data that Claude may read but must not change or delete |
-| [`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) | `<project>/.claude/settings.json` | An example of rules for actions on external systems |
-
-Put the baseline in your user settings. Put project rules in the project's `.claude/settings.json`, and commit that file with the repo.
-
-Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
+| File | Description |
+| --- | --- |
+| [`settings/user-baseline.json`](settings/user-baseline.json) | Base settings that limit Claude's reads and writes to the working directory. |
+| [`settings/project-real-secrets.json`](settings/project-real-secrets.json) | Additional settings that block access to secret files, except the `.env` templates. |
+| [`settings/project-read-only-data.json`](settings/project-read-only-data.json) | Additional settings that make the `data/` folder read-only. |
+| [`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) | Example of additional settings that forbid merging, releasing, publishing and deploying. |
 
 ## Why it matters
 
@@ -70,6 +66,8 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 Use this configuration for projects that hold **no real or critical secrets**, only fake or temporary credentials. With it, Claude can read the project's `.env` files and run the code and tests. The credentials in your home folder stay protected.
 
 Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/settings.json`. It then applies to all your projects.
+
+The project rules in the sections below go in the project's `.claude/settings.json`. Commit that file with the repo. Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
 
 ## What each part does
 
