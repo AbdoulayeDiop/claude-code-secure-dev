@@ -29,7 +29,7 @@ Claude Code reads files and runs shell commands on your machine. It has the same
 
 | Risk | Example | Main protection |
 | --- | --- | --- |
-| **Secrets exposure** | Claude reads a `.env` file, an SSH key or a token. The secret then appears in a log, a commit or a prompt. | The [baseline settings](#baseline-configuration) below deny access to credentials in your home folder. Projects use only fake or temporary secrets, or they add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). |
+| **Secrets exposure** | Claude reads a `.env` file, an SSH key or a token. The secret then appears in a log, a commit or a prompt. | The [baseline settings](#baseline-configuration) below deny access to credentials in your home folder. Projects use only fake or temporary secrets. Real secrets stay outside the project, or are blocked with the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). |
 | **Access to private data** | Claude reads personal files, other projects, customer data or database dumps that the task does not need. | Enable the sandbox and block reads outside the working directory, for Claude's tools and for Bash commands. Keep real data out of the project. |
 | **Data loss** | `rm -rf`, `git reset --hard`, `git push --force`, a dropped table, or files overwritten by a bad edit. | The sandbox limits writes to the project. Use git and backups. Add `ask` rules for destructive commands. |
 | **Unintended actions** | Claude pushes code, deploys, opens PRs or sends messages through an MCP server. | You decide which actions are allowed, which need confirmation and which are denied. See [To decide](#to-decide-actions-on-external-systems). |
@@ -49,7 +49,7 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 
 ### Secrets
 
-1. **Use fake or temporary credentials so that Claude can run code and tests.** They should be short-lived and limited to what the tests need. Revoke them after the session. If a project needs real or critical secrets, add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). With these rules, only the developer can run the tests.
+1. **Use fake or temporary credentials so that Claude can run code and tests.** They should be short-lived and limited to what the tests need. Revoke them after the session. If a project needs real or critical secrets, keep them outside the project or add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). Then only the developer can run the tests that need them.
 2. **Commit `.env.example` or `.env.template` files.** Then Claude knows which variables exist.
 
 ### Actions
@@ -63,7 +63,7 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 
 ## Baseline configuration
 
-Use this configuration for projects that hold **no real or critical secrets**, only fake or temporary credentials. With it, Claude can read the project's `.env` files and run the code and tests. The credentials in your home folder stay protected.
+Use this configuration for every project. It limits Claude's reads and writes to the project, for its file tools and for Bash.
 
 Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/settings.json`. It then applies to all your projects.
 
@@ -173,7 +173,34 @@ Permission rules alone are not enough for Bash. For example, `grep -r` or a Pyth
   - It keeps GitHub tokens (`GITHUB_TOKEN`, `GH_TOKEN`) and proxy settings, so `gh` keeps working.
   - It keeps a secret whose name and value do not look like a credential. So use it as one layer, together with the other rules in this guide. To hide one of your own variables from sandboxed commands, use `credentials.envVars` (see `sandbox` above).
 
+> [!NOTE]
+> Inside the project, Claude can read everything, including `.env` files, and run the code and tests. So the project must hold **no real or critical secrets**, only fake or temporary credentials. If you use real secrets, keep them outside the project or add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets).
+
 ## If the project uses real or critical secrets
+
+You have two options. Keeping the secrets outside the project is the simplest: it needs no extra settings.
+
+### Option 1: keep the secrets outside the project
+
+The baseline blocks every file outside the project, for Claude's file tools and for Bash (`blockReadsOutsideWorkingDirectories`, see above). A secret stored anywhere else is out of Claude's reach.
+
+Put the secrets outside every project. For example, use `~/.config/my-project/.env` (mode `600`), or a secret manager (1Password `op run`, Vault, Doppler, `pass`…).
+
+To run the app yourself, load the secrets in your own terminal:
+
+```bash
+set -a; . ~/.config/my-project/.env; set +a
+npm start
+```
+
+Or point the app at the file. For example, use `load_dotenv(os.environ["MY_PROJECT_ENV_FILE"])` in Python, or `env_file: ${HOME}/.config/my-project/.env` in Docker Compose.
+
+What changes in your workflow:
+
+- **Some tools read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…). They now find nothing there. Most of them use a variable that is already set in the environment first. So loading the secrets in your terminal works. Check this for your stack.
+- **Start Claude Code from a clean terminal**, not from the terminal where you loaded the secrets. Bash commands inherit your shell's variables, and `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes only those that look like credentials (see [`env`](#env)).
+
+### Option 2: block the secrets in the project
 
 Add [`settings/project-real-secrets.json`](settings/project-real-secrets.json) to the project's `.claude/settings.json`.
 
@@ -291,7 +318,8 @@ Tips:
 - **Secrets and private data inside the project**: Claude can read hardcoded values, data files and the git history.
 - **Data loss inside the project**: Claude can still change or delete files in the working directory. Git and backups are your protection here.
 - **Remote systems**: a command or an MCP server may have credentials for a database, a cloud account or an API. Then Claude can change or delete data there. Give it development access only.
-- **Projects with real or critical secrets**: with the extra rules, Claude cannot run code or tests that need these secrets.
+- **Projects with real or critical secrets**: Claude cannot run code or tests that need these secrets.
+- **Prompt injection**: these settings limit what injected instructions can do, not whether Claude follows them. An injected instruction can also be saved to auto memory, `CLAUDE.md`, `.claude/rules/` or a skill, and come back in later sessions ([docs](https://code.claude.com/docs/en/memory)). Review changes to these files before you commit them, and turn off auto memory (`autoMemoryEnabled: false`) if you do not use it ([docs](https://code.claude.com/docs/en/memory#enable-or-disable-auto-memory)).
 
 ## Check that it works
 
