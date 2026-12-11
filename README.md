@@ -16,16 +16,12 @@ The settings also help in Manual mode. When you approve a command, you see the c
 
 ## Contents
 
-| File | Where it goes | Use it for |
-| --- | --- | --- |
-| [`settings/user-baseline.json`](settings/user-baseline.json) | `~/.claude/settings.json` | Every developer, every project |
-| [`settings/project-real-secrets.json`](settings/project-real-secrets.json) | `<project>/.claude/settings.json` | Projects that hold real or critical secrets |
-| [`settings/project-read-only-data.json`](settings/project-read-only-data.json) | `<project>/.claude/settings.json` | Data that Claude may read but must not change or delete |
-| [`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) | `<project>/.claude/settings.json` | An example of rules for actions on external systems |
-
-Put the baseline in your user settings. Put project rules in the project's `.claude/settings.json`, and commit that file with the repo.
-
-Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
+| File | Description |
+| --- | --- |
+| [`settings/user-baseline.json`](settings/user-baseline.json) | Base settings that limit Claude's reads and writes to the working directory. |
+| [`settings/project-real-secrets.json`](settings/project-real-secrets.json) | Additional settings that block access to secret files, except the `.env` templates. |
+| [`settings/project-read-only-data.json`](settings/project-read-only-data.json) | Additional settings that make the `data/` folder read-only. |
+| [`settings/project-external-actions.example.json`](settings/project-external-actions.example.json) | Example of additional settings that forbid merging, releasing, publishing and deploying. |
 
 ## Why it matters
 
@@ -33,10 +29,10 @@ Claude Code reads files and runs shell commands on your machine. It has the same
 
 | Risk | Example | Main protection |
 | --- | --- | --- |
-| **Secrets exposure** | Claude reads a `.env` file, an SSH key or a token. The secret then appears in a log, a commit or a prompt. | The [baseline settings](#baseline-configuration) below deny access to credentials in your home folder. Projects use only fake or temporary secrets, or they add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). |
+| **Secrets exposure** | Claude reads a `.env` file, an SSH key or a token. The secret then appears in a log, a commit or a prompt. | The [baseline settings](#baseline-configuration) below deny access to credentials in your home folder. Projects use only fake or temporary secrets. Real secrets stay outside the project, or are blocked with the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). |
 | **Access to private data** | Claude reads personal files, other projects, customer data or database dumps that the task does not need. | Enable the sandbox and block reads outside the working directory, for Claude's tools and for Bash commands. Keep real data out of the project. |
 | **Data loss** | `rm -rf`, `git reset --hard`, `git push --force`, a dropped table, or files overwritten by a bad edit. | The sandbox limits writes to the project. Use git and backups. Add `ask` rules for destructive commands. |
-| **Unintended actions** | Claude pushes code, deploys, opens PRs or sends messages through an MCP server. | Each team decides which actions are allowed, which need confirmation and which are denied. See [To decide per team](#to-decide-per-team-actions-on-external-systems). |
+| **Unintended actions** | Claude pushes code, deploys, opens PRs or sends messages through an MCP server. | You decide which actions are allowed, which need confirmation and which are denied. See [To decide](#to-decide-actions-on-external-systems). |
 | **Prompt injection** | A malicious README, dependency or web page tells Claude to read data and send it somewhere, or to delete files. | All of the above. For untrusted code, also restrict the network. |
 
 These protections matter most in auto mode, because no person reviews each action. In Manual mode, they also catch problems that a quick approval can miss.
@@ -53,13 +49,13 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 
 ### Secrets
 
-1. **Use fake or temporary credentials so that Claude can run code and tests.** They should be short-lived and limited to what the tests need. Revoke them after the session. If a project needs real or critical secrets, add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). With these rules, only the developer can run the tests.
+1. **Use fake or temporary credentials so that Claude can run code and tests.** They should be short-lived and limited to what the tests need. Revoke them after the session. If a project needs real or critical secrets, keep them outside the project or add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). Then only the developer can run the tests that need them.
 2. **Commit `.env.example` or `.env.template` files.** Then Claude knows which variables exist.
 
 ### Actions
 
 1. **Commit before each session.** Then you can revert every change that Claude makes.
-2. **Decide as a team which external actions Claude may do** (push, PRs, deploy, messages). Also decide which of these actions need confirmation.
+2. **Decide which external actions Claude may do** (push, PRs, deploy, messages). Also decide which of these actions need confirmation.
 
 ### Trust
 
@@ -67,9 +63,60 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 
 ## Baseline configuration
 
-Use this configuration for projects that hold **no real or critical secrets**, only fake or temporary credentials. With it, Claude can read the project's `.env` files and run the code and tests. The credentials in your home folder stay protected.
+Use this configuration for every project. It limits Claude's reads and writes to the project, for its file tools and for Bash.
 
 Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/settings.json`. It then applies to all your projects.
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+  },
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)"
+    ],
+    "ask": [
+      "Bash(rm -r*)",
+      "Bash(rm -R*)",
+      "Bash(rm -f*)",
+      "Bash(rm --recursive*)",
+      "Bash(rm --force*)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git checkout -- *)",
+      "Bash(git branch -D *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gcloud",
+        "~/.kube", "~/.docker/config.json", "~/.netrc", "~/.npmrc"
+      ]
+    }
+  }
+}
+```
+
+The project rules in the sections below go in the project's `.claude/settings.json`. Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
 
 ## What each part does
 
@@ -126,9 +173,68 @@ Permission rules alone are not enough for Bash. For example, `grep -r` or a Pyth
   - It keeps GitHub tokens (`GITHUB_TOKEN`, `GH_TOKEN`) and proxy settings, so `gh` keeps working.
   - It keeps a secret whose name and value do not look like a credential. So use it as one layer, together with the other rules in this guide. To hide one of your own variables from sandboxed commands, use `credentials.envVars` (see `sandbox` above).
 
+> [!NOTE]
+> Inside the project, Claude can read everything, including `.env` files, and run the code and tests. So the project must hold **no real or critical secrets**, only fake or temporary credentials. If you use real secrets, keep them outside the project or add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets).
+
 ## If the project uses real or critical secrets
 
+You have two options. Keeping the secrets outside the project is the simplest: it needs no extra settings.
+
+### Option 1: keep the secrets outside the project
+
+The baseline blocks every file outside the project, for Claude's file tools and for Bash (`blockReadsOutsideWorkingDirectories`, see above). A secret stored anywhere else is out of Claude's reach.
+
+Put the secrets outside every project. For example, use `~/.config/my-project/.env` (mode `600`), or a secret manager (1Password `op run`, Vault, Doppler, `pass`…).
+
+To run the app yourself, load the secrets in your own terminal:
+
+```bash
+set -a; . ~/.config/my-project/.env; set +a
+npm start
+```
+
+Or point the app at the file. For example, use `load_dotenv(os.environ["MY_PROJECT_ENV_FILE"])` in Python, or `env_file: ${HOME}/.config/my-project/.env` in Docker Compose.
+
+What changes in your workflow:
+
+- **Some tools read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…). They now find nothing there. Most of them use a variable that is already set in the environment first. So loading the secrets in your terminal works. Check this for your stack.
+- **Start Claude Code from a clean terminal**, not from the terminal where you loaded the secrets. Bash commands inherit your shell's variables, and `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes only those that look like credentials (see [`env`](#env)).
+
+### Option 2: block the secrets in the project
+
 Add [`settings/project-real-secrets.json`](settings/project-real-secrets.json) to the project's `.claude/settings.json`.
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.tpl)",
+      "Read(!.env.template)",
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Edit(!.env.example)",
+      "Edit(!.env.tpl)",
+      "Edit(!.env.template)",
+      "Read(secrets/**)",
+      "Edit(secrets/**)",
+      "Read(*.pem)",
+      "Read(*.key)"
+    ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyRead": [
+        "./**/.env", "./**/.env.*",
+        "./**/secrets",
+        "./**/*.pem", "./**/*.key"
+      ]
+    }
+  }
+}
+```
 
 With these rules, Claude cannot read the secret files. So it cannot run code that needs them: **only the developer can really test.**
 
@@ -149,6 +255,20 @@ Use this for non-sensitive data that Claude needs to read but must not change or
 
 1. **Put the data in the project**, for example in `data/`. Claude can already read the project, so it needs no extra access. For large files, use Git LFS. Or add `data/` to `.gitignore` and copy the data in locally.
 2. **Block writes in both layers.** Add [`settings/project-read-only-data.json`](settings/project-read-only-data.json) to the project's `.claude/settings.json`:
+
+   ```json
+   {
+     "permissions": {
+       "deny": ["Edit(/data/**)"]
+     },
+     "sandbox": {
+       "filesystem": {
+         "denyWrite": ["./data"]
+       }
+     }
+   }
+   ```
+
    - `Edit(/data/**)` blocks Claude's file tools (Edit, Write, NotebookEdit). In a project file, a leading `/` means the project root ([docs](https://code.claude.com/docs/en/permissions#where-a-pattern-anchors)).
    - `denyWrite` blocks every command that runs from Bash (`rm`, scripts…). In a project file, `./` means the project root ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-filesystem-denywrite)).
 3. **Test it.** Ask Claude to run `touch data/test`. Then ask it to edit a file in `data/`. Claude should be refused both times.
@@ -157,19 +277,34 @@ If the data is committed, git is also your backup. Some git commands write in `d
 
 **Data outside the project**: add the folder with `--add-dir`. Or list it under `additionalDirectories` in your **user** settings (`~/.claude/settings.json`). Folders listed in the project's settings do not count for `blockReadsOutsideWorkingDirectories` ([docs](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)). Then block writes with absolute paths: `Edit(//data/reference/**)` and `"denyWrite": ["/data/reference"]`. `denyWrite` also blocks paths inside a folder that is otherwise writable ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-filesystem-denywrite), tested with `--add-dir`).
 
-## To decide per team: actions on external systems
+## To decide: actions on external systems
 
 Some actions reach outside the machine: pushing, opening or merging PRs, releasing, deploying, posting messages, changing tickets. Their risks are very different. Pushing a feature branch is usually harmless. Deploying to production or publishing a package is not.
 
-Each team should decide, based on its own risks, which actions Claude may do. For each action, choose one of these options:
+Decide, based on your own risks, which actions Claude may do. For each action, choose one of these options:
 
 - **Allowed**: add nothing. Claude asks or does not ask, depending on the permission mode.
 - **Confirm**: add the action to `ask`. Claude Code shows a prompt each time ([docs](https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves)).
 - **Forbidden**: add the action to `deny`. Claude Code refuses the call at once, without a prompt.
 
-[`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) is an example for one team. This team lets Claude push branches and open PRs. Only developers can merge, release and deploy.
+[`settings/project-external-actions.example.json`](settings/project-external-actions.example.json) is an example. It lets Claude push branches and open PRs. Only you merge, release and deploy.
 
-Put these rules in the project's `.claude/settings.json`, and commit the file with the repo. Then every developer on the project gets them. A `deny` rule in this file cannot be removed by anyone's user settings ([docs](https://code.claude.com/docs/en/permissions#settings-precedence)).
+```json
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(gh release *)",
+      "Bash(npm publish *)",
+      "Bash(kubectl apply *)",
+      "Bash(terraform apply *)",
+      "mcp__github__merge_pull_request"
+    ]
+  }
+}
+```
+
+Put these rules in the project's `.claude/settings.json`.
 
 Tips:
 
@@ -183,7 +318,8 @@ Tips:
 - **Secrets and private data inside the project**: Claude can read hardcoded values, data files and the git history.
 - **Data loss inside the project**: Claude can still change or delete files in the working directory. Git and backups are your protection here.
 - **Remote systems**: a command or an MCP server may have credentials for a database, a cloud account or an API. Then Claude can change or delete data there. Give it development access only.
-- **Projects with real or critical secrets**: with the extra rules, Claude cannot run code or tests that need these secrets.
+- **Projects with real or critical secrets**: Claude cannot run code or tests that need these secrets.
+- **Prompt injection**: these settings limit what injected instructions can do, not whether Claude follows them. An injected instruction can also be saved to auto memory, `CLAUDE.md`, `.claude/rules/` or a skill, and come back in later sessions ([docs](https://code.claude.com/docs/en/memory)). Review changes to these files before you commit them, and turn off auto memory (`autoMemoryEnabled: false`) if you do not use it ([docs](https://code.claude.com/docs/en/memory#enable-or-disable-auto-memory)).
 
 ## Check that it works
 
@@ -198,7 +334,7 @@ In a Claude Code session:
    - with `python3 -c "print(open('.env').read())"` (should be refused by the sandbox).
 
    Then ask Claude to read `.env.example` with its Read tool. This should work.
-5. If your team added `deny` rules for actions, try one of these actions. Claude Code should refuse it without a prompt.
+5. If you added `deny` rules for actions, try one of these actions. Claude Code should refuse it without a prompt.
 
 ## References
 
