@@ -67,6 +67,55 @@ Use this configuration for projects that hold **no real or critical secrets**, o
 
 Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/settings.json`. It then applies to all your projects.
 
+```json
+{
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+  },
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)"
+    ],
+    "ask": [
+      "Bash(rm -r*)",
+      "Bash(rm -R*)",
+      "Bash(rm -f*)",
+      "Bash(rm --recursive*)",
+      "Bash(rm --force*)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git checkout -- *)",
+      "Bash(git branch -D *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gcloud",
+        "~/.kube", "~/.docker/config.json", "~/.netrc", "~/.npmrc"
+      ]
+    }
+  }
+}
+```
+
 The project rules in the sections below go in the project's `.claude/settings.json`. Commit that file with the repo. Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
 
 ## What each part does
@@ -128,6 +177,38 @@ Permission rules alone are not enough for Bash. For example, `grep -r` or a Pyth
 
 Add [`settings/project-real-secrets.json`](settings/project-real-secrets.json) to the project's `.claude/settings.json`.
 
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.tpl)",
+      "Read(!.env.template)",
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Edit(!.env.example)",
+      "Edit(!.env.tpl)",
+      "Edit(!.env.template)",
+      "Read(secrets/**)",
+      "Edit(secrets/**)",
+      "Read(*.pem)",
+      "Read(*.key)"
+    ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyRead": [
+        "./**/.env", "./**/.env.*",
+        "./**/secrets",
+        "./**/*.pem", "./**/*.key"
+      ]
+    }
+  }
+}
+```
+
 With these rules, Claude cannot read the secret files. So it cannot run code that needs them: **only the developer can really test.**
 
 The env templates (`.env.example`, `.env.tpl`, `.env.template`) stay readable and editable with Claude's file tools. Bash cannot read them.
@@ -147,6 +228,20 @@ Use this for non-sensitive data that Claude needs to read but must not change or
 
 1. **Put the data in the project**, for example in `data/`. Claude can already read the project, so it needs no extra access. For large files, use Git LFS. Or add `data/` to `.gitignore` and copy the data in locally.
 2. **Block writes in both layers.** Add [`settings/project-read-only-data.json`](settings/project-read-only-data.json) to the project's `.claude/settings.json`:
+
+   ```json
+   {
+     "permissions": {
+       "deny": ["Edit(/data/**)"]
+     },
+     "sandbox": {
+       "filesystem": {
+         "denyWrite": ["./data"]
+       }
+     }
+   }
+   ```
+
    - `Edit(/data/**)` blocks Claude's file tools (Edit, Write, NotebookEdit). In a project file, a leading `/` means the project root ([docs](https://code.claude.com/docs/en/permissions#where-a-pattern-anchors)).
    - `denyWrite` blocks every command that runs from Bash (`rm`, scripts…). In a project file, `./` means the project root ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-filesystem-denywrite)).
 3. **Test it.** Ask Claude to run `touch data/test`. Then ask it to edit a file in `data/`. Claude should be refused both times.
@@ -166,6 +261,21 @@ Each team should decide, based on its own risks, which actions Claude may do. Fo
 - **Forbidden**: add the action to `deny`. Claude Code refuses the call at once, without a prompt.
 
 [`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) is an example for one team. This team lets Claude push branches and open PRs. Only developers can merge, release and deploy.
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(gh release *)",
+      "Bash(npm publish *)",
+      "Bash(kubectl apply *)",
+      "Bash(terraform apply *)",
+      "mcp__github__merge_pull_request"
+    ]
+  }
+}
+```
 
 Put these rules in the project's `.claude/settings.json`, and commit the file with the repo. Then every developer on the project gets them. A `deny` rule in this file cannot be removed by anyone's user settings ([docs](https://code.claude.com/docs/en/permissions#settings-precedence)).
 
