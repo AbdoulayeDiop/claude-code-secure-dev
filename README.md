@@ -14,6 +14,8 @@ The settings also help in Manual mode. When you approve a command, you see the c
 > Community guide, not affiliated with Anthropic.
 > Tested with Claude Code **v2.1.337** on **2026-12-09**, on WSL2. Some settings need a recent version. For example, `blockWritesOutsideWorkingDirectories` needs v2.1.314 or later ([docs](https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories)).
 
+![Diagram. Without the settings, Claude Code can read ~/.ssh, ~/.aws and other projects, read .env, delete data/, and push, deploy or publish as the classifier decides. With the settings, permissions and the sandbox limit it to the workspace: the home folder and .env are blocked, data/ is read-only, and git push --force, deployment and publishing need confirmation.](images/overview-en.png)
+
 ## Contents
 
 | File | Description |
