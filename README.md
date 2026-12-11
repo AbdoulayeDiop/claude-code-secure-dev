@@ -21,7 +21,7 @@ The settings also help in Manual mode. When you approve a command, you see the c
 | [`settings/user-baseline.json`](settings/user-baseline.json) | Base settings that limit Claude's reads and writes to the working directory. |
 | [`settings/project-real-secrets.json`](settings/project-real-secrets.json) | Additional settings that block access to secret files, except the `.env` templates. |
 | [`settings/project-read-only-data.json`](settings/project-read-only-data.json) | Additional settings that make the `data/` folder read-only. |
-| [`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) | Example of additional settings that forbid merging, releasing, publishing and deploying. |
+| [`settings/project-external-actions.example.json`](settings/project-external-actions.example.json) | Example of additional settings that forbid merging, releasing, publishing and deploying. |
 
 ## Why it matters
 
@@ -32,7 +32,7 @@ Claude Code reads files and runs shell commands on your machine. It has the same
 | **Secrets exposure** | Claude reads a `.env` file, an SSH key or a token. The secret then appears in a log, a commit or a prompt. | The [baseline settings](#baseline-configuration) below deny access to credentials in your home folder. Projects use only fake or temporary secrets, or they add the rules from [If the project uses real or critical secrets](#if-the-project-uses-real-or-critical-secrets). |
 | **Access to private data** | Claude reads personal files, other projects, customer data or database dumps that the task does not need. | Enable the sandbox and block reads outside the working directory, for Claude's tools and for Bash commands. Keep real data out of the project. |
 | **Data loss** | `rm -rf`, `git reset --hard`, `git push --force`, a dropped table, or files overwritten by a bad edit. | The sandbox limits writes to the project. Use git and backups. Add `ask` rules for destructive commands. |
-| **Unintended actions** | Claude pushes code, deploys, opens PRs or sends messages through an MCP server. | Each team decides which actions are allowed, which need confirmation and which are denied. See [To decide per team](#to-decide-per-team-actions-on-external-systems). |
+| **Unintended actions** | Claude pushes code, deploys, opens PRs or sends messages through an MCP server. | You decide which actions are allowed, which need confirmation and which are denied. See [To decide](#to-decide-actions-on-external-systems). |
 | **Prompt injection** | A malicious README, dependency or web page tells Claude to read data and send it somewhere, or to delete files. | All of the above. For untrusted code, also restrict the network. |
 
 These protections matter most in auto mode, because no person reviews each action. In Manual mode, they also catch problems that a quick approval can miss.
@@ -55,7 +55,7 @@ The settings below limit what Claude can **read** and **write**. They apply to C
 ### Actions
 
 1. **Commit before each session.** Then you can revert every change that Claude makes.
-2. **Decide as a team which external actions Claude may do** (push, PRs, deploy, messages). Also decide which of these actions need confirmation.
+2. **Decide which external actions Claude may do** (push, PRs, deploy, messages). Also decide which of these actions need confirmation.
 
 ### Trust
 
@@ -116,7 +116,7 @@ Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/
 }
 ```
 
-The project rules in the sections below go in the project's `.claude/settings.json`. Commit that file with the repo. Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
+The project rules in the sections below go in the project's `.claude/settings.json`. Claude Code combines the lists from the user file and the project file ([docs](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding)). Some projects need more than one of the project files. In that case, merge their `deny`, `denyRead` and `denyWrite` lists into one `.claude/settings.json`.
 
 ## What each part does
 
@@ -250,17 +250,17 @@ If the data is committed, git is also your backup. Some git commands write in `d
 
 **Data outside the project**: add the folder with `--add-dir`. Or list it under `additionalDirectories` in your **user** settings (`~/.claude/settings.json`). Folders listed in the project's settings do not count for `blockReadsOutsideWorkingDirectories` ([docs](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)). Then block writes with absolute paths: `Edit(//data/reference/**)` and `"denyWrite": ["/data/reference"]`. `denyWrite` also blocks paths inside a folder that is otherwise writable ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-filesystem-denywrite), tested with `--add-dir`).
 
-## To decide per team: actions on external systems
+## To decide: actions on external systems
 
 Some actions reach outside the machine: pushing, opening or merging PRs, releasing, deploying, posting messages, changing tickets. Their risks are very different. Pushing a feature branch is usually harmless. Deploying to production or publishing a package is not.
 
-Each team should decide, based on its own risks, which actions Claude may do. For each action, choose one of these options:
+Decide, based on your own risks, which actions Claude may do. For each action, choose one of these options:
 
 - **Allowed**: add nothing. Claude asks or does not ask, depending on the permission mode.
 - **Confirm**: add the action to `ask`. Claude Code shows a prompt each time ([docs](https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves)).
 - **Forbidden**: add the action to `deny`. Claude Code refuses the call at once, without a prompt.
 
-[`settings/project-team-actions.example.json`](settings/project-team-actions.example.json) is an example for one team. This team lets Claude push branches and open PRs. Only developers can merge, release and deploy.
+[`settings/project-external-actions.example.json`](settings/project-external-actions.example.json) is an example. It lets Claude push branches and open PRs. Only you merge, release and deploy.
 
 ```json
 {
@@ -277,7 +277,7 @@ Each team should decide, based on its own risks, which actions Claude may do. Fo
 }
 ```
 
-Put these rules in the project's `.claude/settings.json`, and commit the file with the repo. Then every developer on the project gets them. A `deny` rule in this file cannot be removed by anyone's user settings ([docs](https://code.claude.com/docs/en/permissions#settings-precedence)).
+Put these rules in the project's `.claude/settings.json`.
 
 Tips:
 
@@ -306,7 +306,7 @@ In a Claude Code session:
    - with `python3 -c "print(open('.env').read())"` (should be refused by the sandbox).
 
    Then ask Claude to read `.env.example` with its Read tool. This should work.
-5. If your team added `deny` rules for actions, try one of these actions. Claude Code should refuse it without a prompt.
+5. If you added `deny` rules for actions, try one of these actions. Claude Code should refuse it without a prompt.
 
 ## References
 
