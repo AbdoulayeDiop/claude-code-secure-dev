@@ -11,7 +11,8 @@ The goal is to let you use **auto mode** safely. In auto mode, a classifier appr
 
 The settings also help in Manual mode. When you approve a command, you see the command. You do not see every file that the command's script will open. These settings protect those files too.
 
-> Community guide, not affiliated with Anthropic.
+> Community guide, not affiliated with Anthropic. Written with AI assistance (see [AI disclosure](#ai-disclosure)).
+>
 > Tested with Claude Code **v2.1.337** on **2026-12-09**, on WSL2. Some settings need a recent version. For example, `blockWritesOutsideWorkingDirectories` needs v2.1.314 or later ([docs](https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories)).
 
 ## Contents
@@ -346,3 +347,7 @@ In a Claude Code session:
 - [Settings reference](https://code.claude.com/docs/en/settings-reference)
 - [Settings files and precedence](https://code.claude.com/docs/en/settings)
 - [Environment variables](https://code.claude.com/docs/en/env-vars)
+
+## AI disclosure
+
+In creating this guide, I collaborated with Claude (Anthropic) to assist with research in the official documentation, drafting and editing the text, writing and checking the configuration examples, and creating the diagram. I affirm that all AI-generated and co-created content underwent thorough review and evaluation. The final output accurately reflects my understanding, expertise, and intended meaning. While AI assistance was instrumental in the process, I maintain full responsibility for the content, its accuracy, and its presentation. This disclosure is made in the spirit of transparency and to acknowledge the role of AI in the creation process.
