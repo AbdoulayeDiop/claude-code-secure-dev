@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.0 (2026-12-15)
+
+- User baseline: `sandbox.autoAllowBashIfSandboxed` turned on. In auto mode, Bash commands that read outside the project no longer prompt. The sandbox still blocks the reads.
+- README: new section "Tell Claude about the configuration", with a `CLAUDE.md` note for each settings file.
+- Check that it works: an `ls ..` test, and the `.env.example` check with `cat`.
+
 ## v1.1.0 (2026-12-14)
 
 - README: an overview diagram, each settings file shown in its section, and a description of each file in Contents.
