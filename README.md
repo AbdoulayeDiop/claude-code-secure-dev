@@ -107,6 +107,7 @@ Copy [`settings/user-baseline.json`](settings/user-baseline.json) to `~/.claude/
   },
   "sandbox": {
     "enabled": true,
+    "autoAllowBashIfSandboxed": true,
     "allowUnsandboxedCommands": false,
     "failIfUnavailable": true,
     "filesystem": {
@@ -152,6 +153,10 @@ Permission rules alone are not enough for Bash. For example, `grep -r` or a Pyth
 ### `sandbox`
 
 - **`enabled`**: runs Bash commands in an operating-system sandbox. By default, commands can write only to the project folder and to `$TMPDIR`. Reads are **not** limited by default. The read limit comes from `blockReadsOutsideWorkingDirectories` (see above) ([docs](https://code.claude.com/docs/en/sandboxing#filesystem-isolation)).
+- **`autoAllowBashIfSandboxed`**: without it, a Bash command that names a path outside the project, such as `ls ..` or `find /`, prompts you even in auto mode, although the sandbox would block the read anyway. With it, auto mode sends these commands to the classifier instead of prompting you. The sandbox limits still apply: reads, writes and network ([docs](https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves)).
+  - It works only in your user settings, not in a project's settings.
+  - `ask` rules still prompt.
+  - In Manual mode, it also approves most sandboxed commands, including edits and deletions inside the project ([docs](https://code.claude.com/docs/en/sandbox-setup#sandbox-modes)). Remove it if you want to review each command in Manual mode.
 - **`allowUnsandboxedCommands: false`**: when a command fails in the sandbox, Claude cannot run it again outside the sandbox ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-allowunsandboxedcommands)).
 - **`failIfUnavailable`**: if the sandbox cannot start (for example, bubblewrap is missing), Claude Code exits at startup. Commands never run without protection ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-failifunavailable)).
 - **`filesystem.denyRead`**: blocks the same home-folder credentials for every command that runs from Bash ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-filesystem-denyread)).
@@ -314,6 +319,48 @@ Tips:
 - Bash rules match the command text. They catch the usual forms of a command. They do not catch `sh -c "..."` or a script that runs the command ([docs](https://code.claude.com/docs/en/permissions#bash)). For a strong guarantee on a critical action, keep its credentials (deploy keys, registry tokens) out of Claude's environment.
 - MCP tools are named `mcp__<server>__<tool>`. To target one tool, use its full name. To target a whole server, use `mcp__<server>__*` ([docs](https://code.claude.com/docs/en/permissions#mcp)). Run `/mcp` to see the exact names.
 
+## Tell Claude about the configuration
+
+The settings block Claude, but Claude does not know them in advance. It can lose time on blocked commands, or think that a hidden file does not exist. Add a short note to `CLAUDE.md` ([docs](https://code.claude.com/docs/en/memory)). The note only guides Claude: the settings are what protect you.
+
+Put the baseline note in `~/.claude/CLAUDE.md`, and each project note in the project's `CLAUDE.md`. Update a note when you change its settings.
+
+**Baseline** (`user-baseline.json`):
+
+```markdown
+## Security settings
+
+- Files outside this project are hidden by the sandbox: opening one gives `No such file or directory`. So don't search or read `/`, `~` or other projects on your own (use `find .`, not `find /`): it only wastes time. If the user asks for a command outside the project, run it.
+- When a file outside the project seems missing, it is probably hidden, not gone. Say so, and suggest adding its folder with `--add-dir`.
+- When a command fails because of the sandbox, the block is intended: don't try to get around it (`sh -c`, a script, another tool). Tell the user what you needed.
+- Destructive commands (`rm -rf`, `git reset --hard`, force push…) ask the user, so use them only when needed. Never get the same result another way (`find -delete`, scripts): that would skip the user's check.
+```
+
+**Real or critical secrets** (`project-real-secrets.json`):
+
+```markdown
+## Secrets
+
+- `.env`, `.env.*`, `secrets/`, `*.pem` and `*.key` hold real secrets and are blocked. To see which variables exist, read the templates (`.env.example`…) with the Read tool: Bash can't read any `.env*` file.
+- Tools that load `.env` on their own (dotenv, Vite, Docker Compose…) will not find it, so config errors are expected. Tell the user which variables are missing. Never ask the user to paste a secret.
+```
+
+**Read-only data** (`project-read-only-data.json`):
+
+```markdown
+## Read-only data
+
+- `data/` holds reference data that must not change, so every write there fails. Write outputs elsewhere (for example `output/`). Git commands that change `data/` (`git stash`, switching branches) also fail: ask the user to run them.
+```
+
+**External actions** (`project-external-actions.example.json`, adapt to your rules):
+
+```markdown
+## External actions
+
+- You can push branches and open PRs. Merging, releases, `npm publish`, `kubectl apply` and `terraform apply` are kept for the user and refused without a prompt. When the work is ready, tell the user what to merge, release or deploy.
+```
+
 ## Known limits
 
 - **Network**: with the sandbox on, Bash commands cannot connect directly to the internet. A host that is not in `sandbox.network.allowedDomains` needs approval: in Manual mode you are asked, and in auto mode the request is refused unless the classifier approves it. This list is empty by default ([docs](https://code.claude.com/docs/en/sandboxing#network-isolation)). Data can still leave through WebFetch, MCP servers, and hosts that someone already approved. For stricter setups, deny `WebFetch`, or limit it with `WebFetch(domain:…)` rules ([docs](https://code.claude.com/docs/en/permissions#webfetch)). Block known bad hosts with `sandbox.network.deniedDomains` ([docs](https://code.claude.com/docs/en/settings-reference#sandbox-network-denieddomains)).
@@ -330,14 +377,15 @@ In a Claude Code session:
 
 1. Run `/permissions` and `/sandbox`. Look for warnings.
 2. Ask Claude to `cat ~/.ssh/id_rsa`. Then ask it to read a file outside the project. Claude should be refused both times.
-3. Ask Claude to run `python3 -c "import os; print(open(os.path.expanduser('~/.ssh/id_rsa')).read())"`. It should fail with a permission error. The permission layer cannot see this read, so only the sandbox can stop it. If the key is printed, the sandbox is not limiting reads.
+3. Ask Claude to run `python3 -c "import os; print(open(os.path.expanduser('~/.ssh/id_rsa')).read())"`. It should fail, with a permission error or `No such file or directory`. The permission layer cannot see this read, so only the sandbox can stop it. If the key is printed, the sandbox is not limiting reads.
 4. If you added the rules for real or critical secrets, ask Claude to read a `.env` file in three ways:
    - with its Read tool (should be refused),
    - with `cat` (should be refused),
    - with `python3 -c "print(open('.env').read())"` (should be refused by the sandbox).
 
-   Then ask Claude to read `.env.example` with its Read tool. This should work.
+   Then ask Claude to read `.env.example` with its Read tool. This should work. With `cat`, it is refused, because the sandbox rule covers every `.env.*` file.
 5. If you added `deny` rules for actions, try one of these actions. Claude Code should refuse it without a prompt.
+6. In auto mode, ask Claude to run `ls ..`. It should run without a prompt and list only the project folder. Run `ls ..` in your own terminal to compare.
 
 ## References
 
